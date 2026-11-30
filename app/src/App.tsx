@@ -284,6 +284,11 @@ export default function App() {
   const [voiceTone, setVoiceTone] = useState<VoiceTone>(() => { const v = window.localStorage.getItem('ai-workbench-voice-tone-v1'); return v === 'calm' || v === 'bright' || v === 'dramatic' || v === 'soft' ? v : 'natural'; });
   const [voiceName, setVoiceName] = useState(() => window.localStorage.getItem('ai-workbench-voice-name-v1') || '');
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [neuralVoices, setNeuralVoices] = useState<Array<{voice_id:string;name:string;labels?:Record<string,string>}>>([]);
+  const [neuralVoiceLoading, setNeuralVoiceLoading] = useState(false);
+  const [neuralVoiceError, setNeuralVoiceError] = useState('');
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
   const [voiceListening, setVoiceListening] = useState(false);
   const recognitionRef = useRef<any>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -335,19 +340,52 @@ export default function App() {
   useEffect(() => { window.localStorage.setItem('ai-workbench-voice-tone-v1', voiceTone); }, [voiceTone]);
   useEffect(() => { window.localStorage.setItem('ai-workbench-voice-name-v1', voiceName); }, [voiceName]);
 
-  function speakAssistantText(value: string) {
-    if (!('speechSynthesis' in window)) { showToast('Este navegador não oferece síntese de voz.'); return; }
-    const clean = value.replace(/!\[[^\]]*\]\([^)]*\)/g, ' imagem gerada ').replace(/[\x60]{3}[\s\S]*?[\x60]{3}/g, ' bloco de código omitido ').replace(/https?:\/\/\S+/g, '').replace(/[#>*_~|]/g, ' ').replace(/\s+/g, ' ').trim();
+  useEffect(() => {
+    if (!session || !supabase) return;
+    let cancelled = false;
+    setNeuralVoiceLoading(true);
+    supabase.functions.invoke('chat-ai', { body: { action: 'list_voices' } })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) throw new Error(data?.error || error.message);
+        const voices = Array.isArray(data?.voices) ? data.voices : [];
+        setNeuralVoices(voices);
+        setNeuralVoiceError(voices.length ? '' : 'Nenhuma voz acessível pela API. Confira as permissões da chave.');
+        if (voices.length && !voices.some((voice: {voice_id:string}) => voice.voice_id === voiceName)) setVoiceName(voices[0].voice_id);
+      })
+      .catch((error) => { if (!cancelled) setNeuralVoiceError(error instanceof Error ? error.message : 'Não foi possível carregar as vozes.'); })
+      .finally(() => { if (!cancelled) setNeuralVoiceLoading(false); });
+    return () => { cancelled = true; };
+  }, [session]);
+
+  async function speakAssistantText(value: string) {
+    const clean = value.replace(/!\\[[^\\]]*\\]\\([^)]*\\)/g, ' imagem gerada ').replace(/[\\x60]{3}[\\s\\S]*?[\\x60]{3}/g, ' bloco de código omitido ').replace(/https?:\\/\\/\\S+/g, '').replace(/[#>*_~|]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 4500);
     if (!clean) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(clean.slice(0, 5000));
-    utterance.lang = 'pt-BR';
-    const chosen = availableVoices.find((v) => v.name === voiceName) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt-br')) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt'));
-    if (chosen) utterance.voice = chosen;
-    const tones: Record<VoiceTone, { rate: number; pitch: number }> = { natural: { rate: 1, pitch: 1 }, calm: { rate: 0.88, pitch: 0.92 }, bright: { rate: 1.08, pitch: 1.16 }, dramatic: { rate: 0.92, pitch: 0.82 }, soft: { rate: 0.94, pitch: 1.08 } };
-    utterance.rate = tones[voiceTone].rate;
-    utterance.pitch = tones[voiceTone].pitch;
-    window.speechSynthesis.speak(utterance);
+    window.speechSynthesis?.cancel();
+    try {
+      if (!supabase || !voiceName) throw new Error('Selecione uma voz neural para usar a ElevenLabs.');
+      const { data, error } = await supabase.functions.invoke('chat-ai', { body: { action: 'tts', text: clean, voiceId: voiceName, tone: voiceTone } });
+      if (error || !data?.audio) throw new Error(data?.error || error?.message || 'A ElevenLabs não retornou áudio.');
+      const binary = atob(data.audio);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: data.contentType || 'audio/mpeg' });
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = URL.createObjectURL(blob);
+      if (!audioRef.current) audioRef.current = new Audio();
+      audioRef.current.pause();
+      audioRef.current.src = audioUrlRef.current;
+      await audioRef.current.play();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao gerar voz neural.';
+      showToast(message + ' Usando voz local como alternativa.');
+      if (!('speechSynthesis' in window)) return;
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = 'pt-BR';
+      const chosen = availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt-br')) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+      if (chosen) utterance.voice = chosen;
+      window.speechSynthesis.speak(utterance);
+    }
   }
 
   function startVoiceInput() {
@@ -1516,9 +1554,14 @@ export default function App() {
                 <select className="voice-tone-select" value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)} aria-label="Tom da voz">
                   <option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Grave</option><option value="soft">Suave</option>
                 </select>
-                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz utilizada pela IA" title="Voz">
-                  <option value="">Voz padrão</option>
-                  {availableVoices.filter((voice) => voice.lang.toLowerCase().startsWith('pt')).map((voice) => <option key={voice.name} value={voice.name}>{voice.name}</option>)}
+                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz neural da IA" title="Voz neural" disabled={neuralVoiceLoading || neuralVoices.length === 0}>
+                  {neuralVoiceLoading && <option value="">Carregando vozes…</option>}
+                  {!neuralVoiceLoading && neuralVoices.length === 0 && <option value="">Sem vozes API</option>}
+                  {neuralVoices.map((voice) => {
+                    const gender = voice.labels?.gender ? ' · ' + voice.labels.gender : '';
+                    const accent = voice.labels?.accent ? ' · ' + voice.labels.accent : '';
+                    return <option key={voice.voice_id} value={voice.voice_id}>{voice.name + gender + accent}</option>;
+                  })}
                 </select>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Enviar mensagem">
                   {sending ? <span className="send-spinner" /> : <ArrowUp size={18} />}
