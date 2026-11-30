@@ -12,7 +12,7 @@ import WorkbenchFeatures from './features/WorkbenchFeatures';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { ChatMessage, ChatMode, Conversation } from './types';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const UPDATE_DISMISSED_KEY = 'ai-workbench-update-dismissed-v1';
 const RELEASE_INFO_URL = 'https://api.github.com/repos/lorenzosella99/LuaWorks-Studio/releases/tags/latest';
 const ALLOWED_EMAIL = 'lorenzosella99@gmail.com';
@@ -359,7 +359,7 @@ export default function App() {
   }, [session]);
 
   async function speakAssistantText(value: string) {
-    const clean = value.replace(/!\\[[^\\]]*\\]\\([^)]*\\)/g, ' imagem gerada ').replace(/[\\x60]{3}[\\s\\S]*?[\\x60]{3}/g, ' bloco de código omitido ').replace(/https?:\\/\\/\\S+/g, '').replace(/[#>*_~|]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 4500);
+    const clean = value.split("\n").filter((line) => !line.trim().startsWith("```")).join(" ").split(" ").filter((part) => !part.startsWith("http://") && !part.startsWith("https://")).join(" ").replaceAll("`", " ").replaceAll("#", " ").replaceAll("*", " ").replaceAll("_", " ").replaceAll("|", " ").replaceAll(">", " ").replaceAll("~", " ").replaceAll("!", " ").replaceAll("[", " ").replaceAll("]", " ").replaceAll("(", " ").replaceAll(")", " ").replaceAll("{", " ").replaceAll("}", " ").replaceAll("  ", " ").trim().slice(0, 4500);
     if (!clean) return;
     window.speechSynthesis?.cancel();
     try {
@@ -1394,7 +1394,7 @@ export default function App() {
       <main className="main-panel">
         {availableVersion && <div className="update-notice" role="status">
           <div className="update-notice-copy"><Sparkles size={16} /><span><strong>Nova versão disponível: v{availableVersion}</strong><small>Atualize o AI Workbench para receber as melhorias e correções mais recentes.</small></span></div>
-          <div className="update-notice-actions"><a href="https://github.com/lorenzosella99/LuaWorks-Studio/releases/latest" target="_blank" rel="noreferrer">Ver downloads <Download size={14} /></a><button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { window.localStorage.setItem(UPDATE_DISMISSED_KEY, availableVersion); setAvailableVersion(null); }}><X size={15} /></button></div>
+          <div className="update-notice-actions"><a href={/Android/i.test(navigator.userAgent) ? "https://github.com/lorenzosella99/LuaWorks-Studio/releases/latest/download/AI-Workbench-Android.apk" : /Windows/i.test(navigator.userAgent) ? "https://github.com/lorenzosella99/LuaWorks-Studio/releases/latest/download/AI-Workbench-Windows-x64-Setup.exe" : "https://github.com/lorenzosella99/LuaWorks-Studio/releases/latest/download/AI-Workbench-Linux-x86_64.AppImage"}>{/Android/i.test(navigator.userAgent) ? "Baixar APK" : /Windows/i.test(navigator.userAgent) ? "Baixar instalador" : "Baixar AppImage"} <Download size={14} /></a><button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { window.localStorage.setItem(UPDATE_DISMISSED_KEY, availableVersion); setAvailableVersion(null); }}><X size={15} /></button></div>
         </div>}
         <header className="topbar">
           <div className="topbar-left">
