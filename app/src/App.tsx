@@ -3,7 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import type { CSSProperties } from 'react';
 import {
   ArrowDown, ArrowUp, Bot, Check, ChevronDown, Code2, Download, Github, Image as ImageIcon,
-  LogOut, Menu, MessageSquare, MessageCircle, MessageCircleHeart, Monitor, Package, Plus, Settings2, SlidersHorizontal, Smartphone, Sparkles, Trash2, X, Zap, Wrench, Workflow,
+  LogOut, Menu, MessageSquare, MessageCircle, MessageCircleHeart, Mic, Monitor, Package, Plus, Settings2, SlidersHorizontal, Smartphone, Sparkles, Trash2, Volume2, VolumeX, X, Zap, Wrench, Workflow,
 } from 'lucide-react';
 import MarkdownMessage from './components/MarkdownMessage';
 import LuaValidator from './components/LuaValidator';
@@ -32,6 +32,7 @@ function loadDailyApiUsage(): DailyApiUsage {
   }
 }
 type EffortLevel = 'low' | 'medium' | 'ultra';
+type VoiceTone = 'natural' | 'calm' | 'bright' | 'dramatic' | 'soft';
 type EffortSettings = { general: EffortLevel; stormworks: EffortLevel; personality: EffortLevel };
 
 const DEFAULT_EFFORTS: EffortSettings = { general: 'medium', stormworks: 'medium', personality: 'medium' };
@@ -279,6 +280,12 @@ export default function App() {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [effortByMode, setEffortByMode] = useState<EffortSettings>(() => loadEffortSettings());
   const [draft, setDraft] = useState('');
+  const [voiceEnabled, setVoiceEnabled] = useState(() => window.localStorage.getItem('ai-workbench-voice-enabled-v1') === 'true');
+  const [voiceTone, setVoiceTone] = useState<VoiceTone>(() => { const v = window.localStorage.getItem('ai-workbench-voice-tone-v1'); return v === 'calm' || v === 'bright' || v === 'dramatic' || v === 'soft' ? v : 'natural'; });
+  const [voiceName, setVoiceName] = useState(() => window.localStorage.getItem('ai-workbench-voice-name-v1') || '');
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceListening, setVoiceListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -317,6 +324,52 @@ export default function App() {
   const currentMode = modes.find((item) => item.id === mode) ?? modes[0];
   useEffect(() => { window.localStorage.setItem('ai-workbench-image-profile-v1', imageProfile); }, [imageProfile]);
   const welcomeCopy = getWelcomeCopy(session?.user ?? null, welcomeTime);
+
+  useEffect(() => {
+    const updateVoices = () => setAvailableVoices(window.speechSynthesis?.getVoices?.() ?? []);
+    updateVoices();
+    if ('speechSynthesis' in window) window.speechSynthesis.addEventListener?.('voiceschanged', updateVoices);
+    return () => { if ('speechSynthesis' in window) window.speechSynthesis.removeEventListener?.('voiceschanged', updateVoices); };
+  }, []);
+  useEffect(() => { window.localStorage.setItem('ai-workbench-voice-enabled-v1', String(voiceEnabled)); }, [voiceEnabled]);
+  useEffect(() => { window.localStorage.setItem('ai-workbench-voice-tone-v1', voiceTone); }, [voiceTone]);
+  useEffect(() => { window.localStorage.setItem('ai-workbench-voice-name-v1', voiceName); }, [voiceName]);
+
+  function speakAssistantText(value: string) {
+    if (!('speechSynthesis' in window)) { showToast('Este navegador não oferece síntese de voz.'); return; }
+    const clean = value.replace(/!\[[^\]]*\]\([^)]*\)/g, ' imagem gerada ').replace(/[\x60]{3}[\s\S]*?[\x60]{3}/g, ' bloco de código omitido ').replace(/https?:\/\/\S+/g, '').replace(/[#>*_~|]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean.slice(0, 5000));
+    utterance.lang = 'pt-BR';
+    const chosen = availableVoices.find((v) => v.name === voiceName) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt-br')) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+    if (chosen) utterance.voice = chosen;
+    const tones: Record<VoiceTone, { rate: number; pitch: number }> = { natural: { rate: 1, pitch: 1 }, calm: { rate: 0.88, pitch: 0.92 }, bright: { rate: 1.08, pitch: 1.16 }, dramatic: { rate: 0.92, pitch: 0.82 }, soft: { rate: 0.94, pitch: 1.08 } };
+    utterance.rate = tones[voiceTone].rate;
+    utterance.pitch = tones[voiceTone].pitch;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function startVoiceInput() {
+    const Api = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!Api) { showToast('Reconhecimento de voz não disponível neste navegador.'); return; }
+    if (voiceListening) { recognitionRef.current?.stop?.(); setVoiceListening(false); return; }
+    const recognition = new Api();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onstart = () => setVoiceListening(true);
+    recognition.onresult = (event: any) => {
+      const transcript = Array.from(event.results as ArrayLike<any>).map((result: any) => result[0]?.transcript ?? '').join(' ').trim();
+      if (transcript) setDraft((current) => (current.trim() ? current.trim() + ' ' : '') + transcript);
+      inputRef.current?.focus();
+    };
+    recognition.onerror = (event: any) => showToast(event.error === 'not-allowed' ? 'Permita o acesso ao microfone nas configurações do navegador.' : 'Não consegui reconhecer a fala. Tente novamente.');
+    recognition.onend = () => setVoiceListening(false);
+    recognitionRef.current = recognition;
+    try { recognition.start(); } catch { setVoiceListening(false); showToast('Não foi possível iniciar o microfone.'); }
+  }
+
 
   useEffect(() => {
     let active = true;
@@ -971,6 +1024,7 @@ export default function App() {
         if (!data?.answer || typeof data.answer !== 'string') throw new Error(data?.error ?? 'Resposta inválida do servidor de IA.');
         const assistantMessage = await persistMessage(conversationId, 'assistant', modeNotice + data.answer);
         setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
+        if (voiceEnabled) speakAssistantText(data.answer);
       }
       const { data: currentBond } = await supabase.from('ai_relationship_profiles').select('bond_level,mood,interaction_count,notes').eq('user_id', session.user.id).maybeSingle();
       await supabase.from('ai_relationship_profiles').upsert({ user_id: session.user.id, bond_level: currentBond?.bond_level ?? 0, mood: currentBond?.mood ?? 'neutro', interaction_count: (currentBond?.interaction_count ?? 0) + 1, notes: currentBond?.notes ?? '', updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -1358,6 +1412,7 @@ export default function App() {
                   <div className="message-body">
                     <div className="message-author">{message.role === 'assistant' ? 'Workbench' : 'Você'}<span>{formatDate(message.created_at)}</span></div>
                     <MarkdownMessage content={message.content} mode={mode} onSaveCode={openSaveCode} onToast={showToast} />
+                    {message.role === 'assistant' && <button className="message-speak-button" type="button" onClick={() => speakAssistantText(message.content)} title="Ouvir resposta"><Volume2 size={13} /> Ouvir</button>}
                   </div>
                 </article>
               ))}
@@ -1455,6 +1510,11 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                <button className={'voice-tool-button' + (voiceListening ? ' voice-tool-button--active' : '')} type="button" onClick={startVoiceInput} title="Falar para escrever" aria-label="Falar para escrever"><Mic size={15} /></button>
+                <button className={'voice-tool-button' + (voiceEnabled ? ' voice-tool-button--active' : '')} type="button" onClick={() => setVoiceEnabled((v) => !v)} title="Ativar/desativar resposta falada" aria-label="Alternar voz da IA">{voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
+                <select className="voice-tone-select" value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)} aria-label="Tom da voz">
+                  <option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Grave</option><option value="soft">Suave</option>
+                </select>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Enviar mensagem">
                   {sending ? <span className="send-spinner" /> : <ArrowUp size={18} />}
                 </button>
