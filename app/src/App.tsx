@@ -388,11 +388,18 @@ export default function App() {
 
   async function speakAssistantText(value: string) {
     const clean = value.split("\n").filter((line) => !line.trim().startsWith("```")).join(" ").split(" ").filter((part) => !part.startsWith("http://") && !part.startsWith("https://")).join(" ").replaceAll("`", " ").replaceAll("#", " ").replaceAll("*", " ").replaceAll("_", " ").replaceAll("|", " ").replaceAll(">", " ").replaceAll("~", " ").replaceAll("!", " ").replaceAll("[", " ").replaceAll("]", " ").replaceAll("(", " ").replaceAll(")", " ").replaceAll("{", " ").replaceAll("}", " ").replaceAll("  ", " ").trim().slice(0, 4500);
-    if (!clean) return;
+    // Evita repetir o aviso de modo quando ele aparece mais de uma vez na resposta.
+    let announcedAutomaticMode = false;
+    const speechText = clean.replace(/modo automático/gi, (match) => {
+      if (announcedAutomaticMode) return '';
+      announcedAutomaticMode = true;
+      return match;
+    }).replace(/\s{2,}/g, ' ').trim();
+    if (!speechText) return;
     window.speechSynthesis?.cancel();
     try {
       if (!supabase || !voiceName) throw new Error('Selecione uma voz neural para usar a ElevenLabs.');
-      const { data, error } = await supabase.functions.invoke('chat-ai', { body: { action: 'tts', text: clean, voiceId: voiceName, tone: voiceTone } });
+      const { data, error } = await supabase.functions.invoke('chat-ai', { body: { action: 'tts', text: speechText, voiceId: voiceName, tone: voiceTone } });
       if (error || !data?.audio) throw new Error(data?.error || error?.message || 'A ElevenLabs não retornou áudio.');
       const binary = atob(data.audio);
       const bytes = new Uint8Array(binary.length);
@@ -408,7 +415,7 @@ export default function App() {
       const message = error instanceof Error ? error.message : 'Falha ao gerar voz neural.';
       showToast(message + ' Usando voz local como alternativa.');
       if (!('speechSynthesis' in window)) return;
-      const utterance = new SpeechSynthesisUtterance(clean);
+      const utterance = new SpeechSynthesisUtterance(speechText);
       utterance.lang = 'pt-BR';
       const chosen = availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt-br')) || availableVoices.find((v) => v.lang.toLowerCase().startsWith('pt'));
       if (chosen) utterance.voice = chosen;
