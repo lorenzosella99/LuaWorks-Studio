@@ -304,14 +304,11 @@ export default function App() {
     const wanted = voiceGender === 'female'
       ? ['female', 'woman', 'feminine', 'mulher']
       : ['male', 'man', 'masculine', 'homem'];
-    const matching = neuralVoices.filter((voice) => {
+    return neuralVoices.filter((voice) => {
       const gender = normalized(voice.labels?.gender);
-      // Aceita variações como "female voice" e mantém vozes sem metadados.
-      return wanted.some((term) => gender === term || gender.includes(term)) || !gender;
+      // Não misture vozes de gênero oposto nem vozes sem classificação.
+      return wanted.some((term) => gender === term || gender.includes(term));
     });
-    // Se a API não usar os rótulos esperados, não esconda todas as vozes.
-    // A interface identifica o gênero original nos nomes das opções.
-    return matching.length ? matching : neuralVoices;
   }, [neuralVoices, voiceGender]);
   const [neuralVoiceLoading, setNeuralVoiceLoading] = useState(false);
   const [neuralVoiceError, setNeuralVoiceError] = useState('');
