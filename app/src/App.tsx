@@ -300,15 +300,12 @@ export default function App() {
     return saved === 'male' ? 'male' : 'female';
   });
   const genderVoices = useMemo(() => {
-    const normalized = (value?: string) => (value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim();
-    const wanted = voiceGender === 'female'
-      ? ['female', 'woman', 'feminine', 'mulher']
-      : ['male', 'man', 'masculine', 'homem'];
-    return neuralVoices.filter((voice) => {
-      const gender = normalized(voice.labels?.gender);
-      // Não misture vozes de gênero oposto nem vozes sem classificação.
-      return wanted.some((term) => gender === term || gender.includes(term));
-    });
+    const normalized = (value?: string) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    // Comparação exata: 'female' contém 'male', então includes() misturava os gêneros.
+    const femaleLabels = new Set(['female', 'woman', 'feminine', 'mulher', 'feminino', 'f']);
+    const maleLabels = new Set(['male', 'man', 'masculine', 'homem', 'masculino', 'm']);
+    const accepted = voiceGender === 'female' ? femaleLabels : maleLabels;
+    return neuralVoices.filter((voice) => accepted.has(normalized(voice.labels?.gender)));
   }, [neuralVoices, voiceGender]);
   const [neuralVoiceLoading, setNeuralVoiceLoading] = useState(false);
   const [neuralVoiceError, setNeuralVoiceError] = useState('');
