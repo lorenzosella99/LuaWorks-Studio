@@ -313,6 +313,8 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const [voiceListening, setVoiceListening] = useState(false);
+  const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const [voicePanelTab, setVoicePanelTab] = useState<'input' | 'output'>('output');
   const recognitionRef = useRef<any>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -1603,24 +1605,32 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <button className={'voice-tool-button' + (voiceListening ? ' voice-tool-button--active' : '')} type="button" onClick={startVoiceInput} title="Falar para escrever" aria-label="Falar para escrever"><Mic size={15} /></button>
-                <button className={'voice-tool-button' + (voiceEnabled ? ' voice-tool-button--active' : '')} type="button" onClick={() => setVoiceEnabled((v) => !v)} title="Ativar/desativar resposta falada" aria-label="Alternar voz da IA">{voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
-                <select className="voice-tone-select" value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)} aria-label="Tom da voz">
-                  <option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Grave</option><option value="soft">Suave</option>
-                </select>
-                <select className="voice-name-select" value={voiceGender} onChange={(event) => setVoiceGender(event.target.value as 'female' | 'male')} aria-label="Gênero da voz" title="Escolher gênero" disabled={neuralVoiceLoading || neuralVoices.length === 0}>
-                  <option value="female">Mulher</option>
-                  <option value="male">Homem</option>
-                </select>
-                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz neural" title="Escolher voz" disabled={neuralVoiceLoading || genderVoices.length === 0}>
-                  {neuralVoiceLoading && <option value="">Carregando vozes…</option>}
-                  {!neuralVoiceLoading && neuralVoices.length === 0 && <option value="">Sem vozes API</option>}
-                  {!neuralVoiceLoading && neuralVoices.length > 0 && genderVoices.length === 0 && <option value="">Nenhuma voz deste gênero</option>}
-                  {genderVoices.map((voice) => {
-                    const accent = voice.labels?.accent ? ' · ' + voice.labels.accent : '';
-                    return <option key={voice.voice_id} value={voice.voice_id}>{voice.name + accent}</option>;
-                  })}
-                </select>
+                <div className="voice-panel-anchor">
+                  <button className={'voice-tool-button voice-panel-trigger' + (voicePanelOpen ? ' voice-tool-button--active' : '')} type="button" onClick={() => setVoicePanelOpen((open) => !open)} aria-expanded={voicePanelOpen} aria-label="Configurações de voz" title="Configurações de voz"><Settings2 size={16}/><span>Voz</span></button>
+                  {voicePanelOpen && <section className="voice-panel" aria-label="Configurações de voz">
+                    <div className="voice-panel-head"><strong>Voz e conversação</strong><button type="button" onClick={() => setVoicePanelOpen(false)} aria-label="Fechar"><X size={15}/></button></div>
+                    <div className="voice-panel-tabs" role="tablist" aria-label="Opções de voz">
+                      <button type="button" role="tab" aria-selected={voicePanelTab === 'input'} className={voicePanelTab === 'input' ? 'is-active' : ''} onClick={() => setVoicePanelTab('input')}><Mic size={14}/> Falar</button>
+                      <button type="button" role="tab" aria-selected={voicePanelTab === 'output'} className={voicePanelTab === 'output' ? 'is-active' : ''} onClick={() => setVoicePanelTab('output')}><Volume2 size={14}/> Ouvir</button>
+                    </div>
+                    {voicePanelTab === 'input' ? <div className="voice-panel-content">
+                      <p>Fale e transforme sua voz em texto para enviar no chat.</p>
+                      <button className={'voice-panel-action' + (voiceListening ? ' is-active' : '')} type="button" onClick={startVoiceInput}><Mic size={16}/>{voiceListening ? 'Parar de ouvir' : 'Começar a falar'}</button>
+                      <small>Português (Brasil). O Android pode solicitar permissão do microfone.</small>
+                    </div> : <div className="voice-panel-content">
+                      <label className="voice-panel-toggle"><span><strong>Resposta falada automática</strong><small>Ler respostas novas em voz alta</small></span><input type="checkbox" checked={voiceEnabled} onChange={(event) => setVoiceEnabled(event.target.checked)}/></label>
+                      <label className="voice-panel-field"><span>Gênero</span><select value={voiceGender} onChange={(event) => setVoiceGender(event.target.value as 'female' | 'male')} disabled={neuralVoiceLoading || neuralVoices.length === 0}><option value="female">Mulher</option><option value="male">Homem</option></select></label>
+                      <label className="voice-panel-field"><span>Voz</span><select value={voiceName} onChange={(event) => setVoiceName(event.target.value)} disabled={neuralVoiceLoading || genderVoices.length === 0}>
+                        {neuralVoiceLoading && <option value="">Carregando vozes…</option>}
+                        {!neuralVoiceLoading && neuralVoices.length === 0 && <option value="">Sem vozes API</option>}
+                        {!neuralVoiceLoading && neuralVoices.length > 0 && genderVoices.length === 0 && <option value="">Nenhuma voz deste gênero</option>}
+                        {genderVoices.map((voice) => <option key={voice.voice_id} value={voice.voice_id}>{voice.name}{voice.labels?.accent ? ' · ' + voice.labels.accent : ''}</option>)}
+                      </select></label>
+                      <label className="voice-panel-field"><span>Estilo</span><select value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)}><option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Dramático</option><option value="soft">Suave</option></select></label>
+                      <small>{neuralVoiceLoading ? 'Carregando vozes disponíveis…' : neuralVoiceError || (genderVoices.length ? genderVoices.length + ' voz(es) neste gênero' : 'Não há vozes identificadas para este gênero.')}</small>
+                    </div>}
+                  </section>}
+                </div>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Enviar mensagem">
                   {sending ? <span className="send-spinner" /> : <ArrowUp size={18} />}
                 </button>
