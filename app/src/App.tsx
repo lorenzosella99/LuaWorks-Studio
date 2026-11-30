@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Session, User } from '@supabase/supabase-js';
 import type { CSSProperties } from 'react';
 import {
@@ -12,11 +13,20 @@ import WorkbenchFeatures from './features/WorkbenchFeatures';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { ChatMessage, ChatMode, Conversation } from './types';
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.1.2';
 const UPDATE_DISMISSED_KEY = 'ai-workbench-update-dismissed-v1';
 const RELEASE_INFO_URL = 'https://api.github.com/repos/lorenzosella99/LuaWorks-Studio/releases/tags/latest';
 const ALLOWED_EMAIL = 'lorenzosella99@gmail.com';
 const ALLOWED_USERNAME = 'loren';
+
+type NativeSpeechPlugin = {
+  requestPermissions(): Promise<{ microphone: string }>;
+  startListening(): Promise<void>;
+  stopListening(): Promise<void>;
+  addListener(eventName: 'result', listener: (event: { transcript?: string }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(eventName: 'error', listener: (event: { message?: string }) => void): Promise<{ remove(): Promise<void> }>;
+};
+const NativeSpeechRecognition = registerPlugin<NativeSpeechPlugin>('NativeSpeechRecognition');
 
 type ApiProbe = { id: string; title: string; status: 'idle' | 'running' | 'ok' | 'error'; detail: string };
 type DailyApiUsage = { date: string; counts: Record<string, number> };
@@ -388,10 +398,37 @@ export default function App() {
     }
   }
 
-  function startVoiceInput() {
+  async function startVoiceInput() {
+    if (voiceListening) {
+      if (Capacitor.isNativePlatform()) {
+        try { await NativeSpeechRecognition.stopListening(); } catch {}
+      } else recognitionRef.current?.stop?.();
+      setVoiceListening(false);
+      return;
+    }
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      try {
+        const permission = await NativeSpeechRecognition.requestPermissions();
+        if (permission.microphone !== 'granted') { showToast('Permita o acesso ao microfone nas permissões do Android.'); return; }
+        await NativeSpeechRecognition.addListener('result', ({ transcript }) => {
+          if (transcript?.trim()) setDraft((current) => (current.trim() ? current.trim() + ' ' : '') + transcript.trim());
+          inputRef.current?.focus();
+          setVoiceListening(false);
+        });
+        await NativeSpeechRecognition.addListener('error', ({ message }) => {
+          setVoiceListening(false);
+          showToast(message || 'Não consegui reconhecer a fala. Tente novamente.');
+        });
+        await NativeSpeechRecognition.startListening();
+        setVoiceListening(true);
+      } catch (error) {
+        setVoiceListening(false);
+        showToast(error instanceof Error ? error.message : 'Não foi possível iniciar o microfone.');
+      }
+      return;
+    }
     const Api = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Api) { showToast('Reconhecimento de voz não disponível neste navegador.'); return; }
-    if (voiceListening) { recognitionRef.current?.stop?.(); setVoiceListening(false); return; }
     const recognition = new Api();
     recognition.lang = 'pt-BR';
     recognition.interimResults = false;
