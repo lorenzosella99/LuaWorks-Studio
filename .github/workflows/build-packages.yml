@@ -175,7 +175,7 @@ jobs:
           cp -a "$ROOT/." "$DEBROOT/"
           cat > "$DEBROOT/DEBIAN/control" <<'CONTROL'
           Package: ai-workbench
-          Version: 1.1.0
+          Version: 1.1.1
           Section: devel
           Priority: optional
           Architecture: all
@@ -194,7 +194,7 @@ jobs:
           tar -czf "$TOP/SOURCES/ai-workbench-root.tar.gz" -C "$RUNNER_TEMP/ai-workbench-root" .
           cat > "$TOP/SPECS/ai-workbench.spec" <<'SPEC'
           Name: ai-workbench
-          Version: 1.1.0
+          Version: 1.1.1
           Release: 1
           Summary: AI Workbench - ambiente de criação e programação
           License: Proprietary
@@ -285,7 +285,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: AI Workbench — v1.1.0
+          name: AI Workbench — v1.1.1
           target_commitish: main
           body: |
             Downloads oficiais do AI Workbench.
