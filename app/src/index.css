@@ -495,3 +495,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .message-speak-button{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 8px;color:#999;background:#1a1a1a;border:1px solid rgba(255,255,255,.07);border-radius:7px;cursor:pointer;font-size:10px}
 .message-speak-button:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 @media(max-width:600px){.composer-actions{gap:5px}.voice-tone-select{max-width:70px}.voice-name-select{max-width:88px}.voice-tool-button{width:29px}}
+
+/* Painel compacto de voz, agrupado por abas */
+.voice-panel-anchor{position:relative;display:inline-flex;align-items:center}
+.voice-panel-trigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:58px;padding:0 9px;font-size:11px}
+.voice-panel{position:absolute;z-index:80;right:0;bottom:calc(100% + 12px);width:min(320px,calc(100vw - 28px));padding:13px;background:var(--panel,#191919);border:1px solid rgba(255,255,255,.13);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.48);color:var(--text,#eee);animation:modal-in .14s ease-out}
+.voice-panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;font-size:13px}
+.voice-panel-head button{display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:7px;background:transparent;color:var(--muted,#aaa);cursor:pointer}
+.voice-panel-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:rgba(255,255,255,.045);border-radius:10px}
+.voice-panel-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted,#aaa);font-size:12px;cursor:pointer}
+.voice-panel-tabs button.is-active{background:var(--accent);color:#111;font-weight:650}
+.voice-panel-content{display:flex;flex-direction:column;gap:11px;padding-top:13px}
+.voice-panel-content p{margin:0;color:var(--muted,#aaa);font-size:12px;line-height:1.45}
+.voice-panel-content small{color:var(--muted,#999);font-size:10px;line-height:1.45}
+.voice-panel-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:9px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text,#eee);font-size:12px;font-weight:600;cursor:pointer}
+.voice-panel-action.is-active{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--accent)}
+.voice-panel-toggle,.voice-panel-field{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.voice-panel-toggle span{display:flex;flex-direction:column;gap:3px}
+.voice-panel-toggle strong{font-size:11px;font-weight:600}
+.voice-panel-toggle small{font-size:10px}
+.voice-panel-toggle input{accent-color:var(--accent);width:16px;height:16px}
+.voice-panel-field span{color:var(--muted,#aaa);font-size:11px}
+.voice-panel-field select{width:min(190px,65%);height:32px;padding:0 8px;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#202020;color:#eee;font-size:11px}
+@media(max-width:600px){.voice-panel{right:-8px;width:min(300px,calc(100vw - 24px))}.voice-panel-trigger{min-width:52px}}
