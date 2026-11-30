@@ -487,3 +487,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .update-notice-actions button{display:grid;place-items:center;width:28px;height:28px;border:1px solid rgba(255,255,255,.1);border-radius:7px;background:transparent;color:#aaa;cursor:pointer}
 .update-notice-actions button:hover{color:#fff;background:rgba(255,255,255,.06)}
 @media(max-width:600px){.update-notice{align-items:flex-start;padding:10px 12px}.update-notice-copy small{max-width:220px;line-height:1.4}.update-notice-actions{gap:5px}.update-notice-actions a{font-size:9px;padding:7px}}
+/* Controles de voz do chat */
+.voice-tool-button{display:inline-grid;place-items:center;width:32px;height:30px;color:#aaa;background:#1b1b1b;border:1px solid rgba(255,255,255,.09);border-radius:9px;cursor:pointer}
+.voice-tool-button:hover,.voice-tool-button--active{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 48%,transparent);background:color-mix(in srgb,var(--accent) 8%,#1b1b1b)}
+.voice-tone-select,.voice-name-select{max-width:92px;height:30px;padding:0 5px;color:#bbb;background:#1b1b1b;border:1px solid rgba(255,255,255,.09);border-radius:8px;font:10px 'DM Sans',sans-serif}
+.voice-name-select{max-width:115px}
+.message-speak-button{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 8px;color:#999;background:#1a1a1a;border:1px solid rgba(255,255,255,.07);border-radius:7px;cursor:pointer;font-size:10px}
+.message-speak-button:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+@media(max-width:600px){.composer-actions{gap:5px}.voice-tone-select{max-width:70px}.voice-name-select{max-width:88px}.voice-tool-button{width:29px}}
