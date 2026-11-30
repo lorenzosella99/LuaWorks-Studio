@@ -1020,6 +1020,7 @@ export default function App() {
         const imageMarkdown = `${modeNotice}${imageCaption}![Imagem gerada](${data.image_url})`;
         const assistantMessage = await persistMessage(conversationId, 'assistant', imageMarkdown);
         setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
+        if (voiceEnabled) speakAssistantText(imageCaption);
       } else {
         if (!data?.answer || typeof data.answer !== 'string') throw new Error(data?.error ?? 'Resposta inválida do servidor de IA.');
         const assistantMessage = await persistMessage(conversationId, 'assistant', modeNotice + data.answer);
@@ -1514,6 +1515,10 @@ export default function App() {
                 <button className={'voice-tool-button' + (voiceEnabled ? ' voice-tool-button--active' : '')} type="button" onClick={() => setVoiceEnabled((v) => !v)} title="Ativar/desativar resposta falada" aria-label="Alternar voz da IA">{voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
                 <select className="voice-tone-select" value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)} aria-label="Tom da voz">
                   <option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Grave</option><option value="soft">Suave</option>
+                </select>
+                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz utilizada pela IA" title="Voz">
+                  <option value="">Voz padrão</option>
+                  {availableVoices.filter((voice) => voice.lang.toLowerCase().startsWith('pt')).map((voice) => <option key={voice.name} value={voice.name}>{voice.name}</option>)}
                 </select>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Enviar mensagem">
                   {sending ? <span className="send-spinner" /> : <ArrowUp size={18} />}
