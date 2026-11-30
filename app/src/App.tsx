@@ -300,12 +300,15 @@ export default function App() {
     return saved === 'male' ? 'male' : 'female';
   });
   const genderVoices = useMemo(() => {
-    const normalized = (value?: string) => (value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+    const normalized = (value?: string) => (value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim();
+    const wanted = voiceGender === 'female'
+      ? ['female', 'woman', 'feminine', 'mulher']
+      : ['male', 'man', 'masculine', 'homem'];
     return neuralVoices.filter((voice) => {
       const gender = normalized(voice.labels?.gender);
-      return voiceGender === 'female'
-        ? ['female', 'woman', 'feminine', 'mulher'].includes(gender)
-        : ['male', 'man', 'masculine', 'homem'].includes(gender);
+      // Algumas vozes da ElevenLabs não informam gênero nos metadados.
+      // Mantém essas vozes disponíveis em vez de deixar a lista vazia.
+      return wanted.includes(gender) || !gender;
     });
   }, [neuralVoices, voiceGender]);
   const [neuralVoiceLoading, setNeuralVoiceLoading] = useState(false);
@@ -1624,10 +1627,10 @@ export default function App() {
                         {neuralVoiceLoading && <option value="">Carregando vozes…</option>}
                         {!neuralVoiceLoading && neuralVoices.length === 0 && <option value="">Sem vozes API</option>}
                         {!neuralVoiceLoading && neuralVoices.length > 0 && genderVoices.length === 0 && <option value="">Nenhuma voz deste gênero</option>}
-                        {genderVoices.map((voice) => <option key={voice.voice_id} value={voice.voice_id}>{voice.name}{voice.labels?.accent ? ' · ' + voice.labels.accent : ''}</option>)}
+                        {genderVoices.map((voice) => <option key={voice.voice_id} value={voice.voice_id}>{voice.name}{voice.labels?.accent ? ' · ' + voice.labels.accent : ''}{!voice.labels?.gender ? ' · gênero não informado' : ''}</option>)}
                       </select></label>
                       <label className="voice-panel-field"><span>Estilo</span><select value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)}><option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Dramático</option><option value="soft">Suave</option></select></label>
-                      <small>{neuralVoiceLoading ? 'Carregando vozes disponíveis…' : neuralVoiceError || (genderVoices.length ? genderVoices.length + ' voz(es) neste gênero' : 'Não há vozes identificadas para este gênero.')}</small>
+                      <small>{neuralVoiceLoading ? 'Carregando vozes disponíveis…' : neuralVoiceError || (genderVoices.length ? genderVoices.length + ' voz(es) neste gênero' : 'Nenhuma voz disponível nesta categoria.')}</small>
                     </div>}
                   </section>}
                 </div>
