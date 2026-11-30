@@ -295,6 +295,19 @@ export default function App() {
   const [voiceName, setVoiceName] = useState(() => window.localStorage.getItem('ai-workbench-voice-name-v1') || '');
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [neuralVoices, setNeuralVoices] = useState<Array<{voice_id:string;name:string;labels?:Record<string,string>}>>([]);
+  const [voiceGender, setVoiceGender] = useState<'female' | 'male'>(() => {
+    const saved = window.localStorage.getItem('ai-workbench-voice-gender-v1');
+    return saved === 'male' ? 'male' : 'female';
+  });
+  const genderVoices = useMemo(() => {
+    const normalized = (value?: string) => (value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+    return neuralVoices.filter((voice) => {
+      const gender = normalized(voice.labels?.gender);
+      return voiceGender === 'female'
+        ? ['female', 'woman', 'feminine', 'mulher'].includes(gender)
+        : ['male', 'man', 'masculine', 'homem'].includes(gender);
+    });
+  }, [neuralVoices, voiceGender]);
   const [neuralVoiceLoading, setNeuralVoiceLoading] = useState(false);
   const [neuralVoiceError, setNeuralVoiceError] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -348,6 +361,10 @@ export default function App() {
   }, []);
   useEffect(() => { window.localStorage.setItem('ai-workbench-voice-enabled-v1', String(voiceEnabled)); }, [voiceEnabled]);
   useEffect(() => { window.localStorage.setItem('ai-workbench-voice-tone-v1', voiceTone); }, [voiceTone]);
+  useEffect(() => { window.localStorage.setItem('ai-workbench-voice-gender-v1', voiceGender); }, [voiceGender]);
+  useEffect(() => {
+    if (genderVoices.length && !genderVoices.some((voice) => voice.voice_id === voiceName)) setVoiceName(genderVoices[0].voice_id);
+  }, [voiceGender, neuralVoices]);
   useEffect(() => { window.localStorage.setItem('ai-workbench-voice-name-v1', voiceName); }, [voiceName]);
 
   useEffect(() => {
@@ -1591,13 +1608,17 @@ export default function App() {
                 <select className="voice-tone-select" value={voiceTone} onChange={(event) => setVoiceTone(event.target.value as VoiceTone)} aria-label="Tom da voz">
                   <option value="natural">Natural</option><option value="calm">Calmo</option><option value="bright">Animado</option><option value="dramatic">Grave</option><option value="soft">Suave</option>
                 </select>
-                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz neural da IA" title="Voz neural" disabled={neuralVoiceLoading || neuralVoices.length === 0}>
+                <select className="voice-name-select" value={voiceGender} onChange={(event) => setVoiceGender(event.target.value as 'female' | 'male')} aria-label="Gênero da voz" title="Escolher gênero" disabled={neuralVoiceLoading || neuralVoices.length === 0}>
+                  <option value="female">Mulher</option>
+                  <option value="male">Homem</option>
+                </select>
+                <select className="voice-name-select" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} aria-label="Voz neural" title="Escolher voz" disabled={neuralVoiceLoading || genderVoices.length === 0}>
                   {neuralVoiceLoading && <option value="">Carregando vozes…</option>}
                   {!neuralVoiceLoading && neuralVoices.length === 0 && <option value="">Sem vozes API</option>}
-                  {neuralVoices.map((voice) => {
-                    const gender = voice.labels?.gender ? ' · ' + voice.labels.gender : '';
+                  {!neuralVoiceLoading && neuralVoices.length > 0 && genderVoices.length === 0 && <option value="">Nenhuma voz deste gênero</option>}
+                  {genderVoices.map((voice) => {
                     const accent = voice.labels?.accent ? ' · ' + voice.labels.accent : '';
-                    return <option key={voice.voice_id} value={voice.voice_id}>{voice.name + gender + accent}</option>;
+                    return <option key={voice.voice_id} value={voice.voice_id}>{voice.name + accent}</option>;
                   })}
                 </select>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Enviar mensagem">
