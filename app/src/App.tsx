@@ -624,7 +624,7 @@ export default function App() {
     if (error) showToast(`Erro ao carregar mensagens: ${error.message}`);
     else setMessages((data ?? []) as ChatMessage[]);
     setLoadingMessages(false);
-  }, [showToast]);
+  }, [session?.user?.id, showToast]);
 
   // Ao entrar em outro dispositivo, abre automaticamente a conversa mais recente.
   useEffect(() => {
