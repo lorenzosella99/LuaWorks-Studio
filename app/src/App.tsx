@@ -327,6 +327,7 @@ export default function App() {
   const [personalitySaving, setPersonalitySaving] = useState(false);
   const [personalitySaved, setPersonalitySaved] = useState(true);
   const personalityDirtyRef = useRef(false);
+  const preferencesWritePendingRef = useRef(false);
   const [preferencesReadyFor, setPreferencesReadyFor] = useState<string | null>(null);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [githubStatus, setGithubStatus] = useState<'loading' | 'connected' | 'disconnected'>('loading');
@@ -702,6 +703,37 @@ export default function App() {
     return () => { cancelled = true; };
   }, [session?.user?.id, showToast]);
 
+  // Atualiza as preferências ao reconectar ou voltar ao app, sem sobrescrever edições locais pendentes.
+  const refreshPreferences = useCallback(async () => {
+    const client = supabase;
+    const userId = session?.user?.id;
+    if (!client || !userId || preferencesWritePendingRef.current) return;
+
+    const { data, error } = await client
+      .from('user_preferences')
+      .select('appearance, effort_by_mode, preferred_mode, personality_prompt, user_gender, ai_personality_gender')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('AI Workbench: não foi possível atualizar as preferências:', error.message);
+      return;
+    }
+    if (!data || session?.user?.id !== userId || preferencesWritePendingRef.current) return;
+
+    setAppearance(normalizeAppearanceSettings(data.appearance));
+    setEffortByMode(normalizeEffortSettings(data.effort_by_mode));
+    if (!personalityDirtyRef.current) {
+      setPersonalityPrompt(typeof data.personality_prompt === 'string' ? data.personality_prompt : '');
+      setPersonalitySaved(true);
+    }
+    setUserGender(data.user_gender === 'masculino' || data.user_gender === 'feminino' || data.user_gender === 'nao_binario' ? data.user_gender : 'nao_informar');
+    setAiPersonalityGender(data.ai_personality_gender === 'masculino' || data.ai_personality_gender === 'feminino' || data.ai_personality_gender === 'neutro' ? data.ai_personality_gender : 'automatico');
+    if (modes.some((item) => item.id === data.preferred_mode)) {
+      setMode((current) => current === data.preferred_mode ? current : data.preferred_mode as ChatMode);
+    }
+  }, [session?.user?.id]);
+
   // Salva as preferências no banco com pequeno debounce e mantém uma cópia local imediata.
   useEffect(() => {
     const client = supabase;
@@ -717,11 +749,13 @@ export default function App() {
       ai_personality_gender: aiPersonalityGender,
       updated_at: new Date().toISOString(),
     };
+    preferencesWritePendingRef.current = true;
     const timeout = window.setTimeout(() => {
       void client
         .from('user_preferences')
         .upsert(payload, { onConflict: 'user_id' })
         .then(({ error }) => {
+          preferencesWritePendingRef.current = false;
           if (error) showToast(`Não foi possível salvar as preferências: ${error.message}`);
         });
     }, 350);
@@ -825,6 +859,7 @@ export default function App() {
         if (status === 'SUBSCRIBED') {
           setRealtimeConnected(true);
           void loadConversations();
+          void refreshPreferences();
           const openConversation = activeIdRef.current;
           if (openConversation) void loadMessages(openConversation);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -837,7 +872,7 @@ export default function App() {
       setRealtimeConnected(false);
       void client.removeChannel(channel);
     };
-  }, [loadConversations, loadMessages, session?.user?.id, showToast]);
+  }, [loadConversations, loadMessages, refreshPreferences, session?.user?.id, showToast]);
 
   // Se o WebSocket falhar, busca alterações a cada 10 segundos enquanto o app estiver visível.
   useEffect(() => {
@@ -845,12 +880,13 @@ export default function App() {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       void loadConversations();
+      void refreshPreferences();
       const openConversation = activeIdRef.current;
       if (openConversation) void loadMessages(openConversation);
     };
-    const interval = window.setInterval(refresh, 30_000);
+    const interval = window.setInterval(refresh, 10_000);
     return () => window.clearInterval(interval);
-  }, [loadConversations, loadMessages, realtimeConnected, session?.user?.id]);
+  }, [loadConversations, loadMessages, realtimeConnected, refreshPreferences, session?.user?.id]);
 
   // Recupera alterações feitas enquanto o aplicativo estava em segundo plano.
   useEffect(() => {
@@ -862,6 +898,7 @@ export default function App() {
       if (now - lastBackgroundRefreshAt.current < 5_000) return;
       lastBackgroundRefreshAt.current = now;
       void loadConversations();
+      void refreshPreferences();
       if (activeId) void loadMessages(activeId);
     };
     window.addEventListener('focus', refreshFromServer);
@@ -870,7 +907,7 @@ export default function App() {
       window.removeEventListener('focus', refreshFromServer);
       document.removeEventListener('visibilitychange', refreshFromServer);
     };
-  }, [activeId, loadConversations, loadMessages, session?.user?.id]);
+  }, [activeId, loadConversations, loadMessages, refreshPreferences, session?.user?.id]);
 
   useEffect(() => {
     const el = scrollRef.current;
