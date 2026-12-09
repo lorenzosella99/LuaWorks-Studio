@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: ai-workbench-pages-publish-v2
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish:
