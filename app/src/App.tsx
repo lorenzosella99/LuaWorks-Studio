@@ -1200,7 +1200,10 @@ export default function App() {
           field.remove();
         } catch { copied = false; }
       }
-      showToast(copied ? 'Erro copiado! Cole aqui na conversa para eu analisar.' : message + ' (Não foi possível copiar os detalhes.)');
+      const userFacingError = /HTTP 402|Insufficient credits|paid balance is empty/i.test(message)
+        ? 'A geração de imagens está temporariamente indisponível: os provedores configurados estão sem créditos. O pedido foi preservado; tente novamente depois que o saldo for reabastecido.'
+        : message;
+      showToast(userFacingError + (copied ? ' Diagnóstico copiado.' : ''));
       setDraft(prompt);
     } finally {
       setSending(false);
