@@ -44,6 +44,8 @@ jobs:
 
       - name: Publish built site to GitHub Pages branch
         run: |
+          # Remove hashed assets from previous builds before copying the new bundle.
+          rm -rf assets
           cp -a app/dist/. .
           touch .nojekyll
           git config user.name "github-actions[bot]"
