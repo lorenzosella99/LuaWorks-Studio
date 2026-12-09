@@ -619,6 +619,7 @@ export default function App() {
       .from('messages')
       .select('*')
       .eq('conversation_id', conversationId)
+      .eq('user_id', session?.user?.id)
       .order('created_at', { ascending: true });
     if (error) showToast(`Erro ao carregar mensagens: ${error.message}`);
     else setMessages((data ?? []) as ChatMessage[]);
