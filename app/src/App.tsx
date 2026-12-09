@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Session, User } from '@supabase/supabase-js';
 import type { CSSProperties } from 'react';
@@ -6,10 +6,10 @@ import {
   ArrowDown, ArrowUp, Bot, Check, ChevronDown, Code2, Download, Github, Image as ImageIcon,
   LogOut, Menu, MessageSquare, MessageCircle, MessageCircleHeart, Mic, Monitor, Package, Plus, Settings2, SlidersHorizontal, Smartphone, Sparkles, Trash2, Volume2, VolumeX, X, Zap, Wrench, Workflow,
 } from 'lucide-react';
-import MarkdownMessage from './components/MarkdownMessage';
-import LuaValidator from './components/LuaValidator';
-import ToolsHub from './tools/ToolsHub';
-import WorkbenchFeatures from './features/WorkbenchFeatures';
+const MarkdownMessage = lazy(() => import('./components/MarkdownMessage'));
+const LuaValidator = lazy(() => import('./components/LuaValidator'));
+const ToolsHub = lazy(() => import('./tools/ToolsHub'));
+const WorkbenchFeatures = lazy(() => import('./features/WorkbenchFeatures'));
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { ChatMessage, ChatMode, Conversation } from './types';
 
@@ -1043,14 +1043,7 @@ export default function App() {
       content,
     }).select('*').single();
     if (error) throw error;
-    const savedMessage = data as ChatMessage;
-    const { error: conversationError } = await supabase
-      .from('conversations')
-      .update({ updated_at: new Date().toISOString() })
-      .eq('id', conversationId)
-      .eq('user_id', session.user.id);
-    if (conversationError) console.warn('Não foi possível atualizar a data da conversa:', conversationError.message);
-    return savedMessage;
+    return data as ChatMessage;
   }
 
   async function sendMessage(event?: FormEvent) {
@@ -1090,16 +1083,17 @@ export default function App() {
       const nextMessages = [...priorMessages, userMessage];
       setMessages(nextMessages);
 
-      if (priorMessages.length === 0 || conversations.find((item) => item.id === conversationId)?.title === 'Nova conversa') {
-        const title = prompt.replace(/\s+/g, ' ').slice(0, 54) || 'Nova conversa';
-        await supabase.from('conversations').update({ title, updated_at: new Date().toISOString() }).eq('id', conversationId);
-      }
+      const shouldSetTitle = priorMessages.length === 0 || conversations.find((item) => item.id === conversationId)?.title === 'Nova conversa';
+      const newTitle = shouldSetTitle ? (prompt.replace(/\s+/g, ' ').slice(0, 54) || 'Nova conversa') : null;
 
       const history = nextMessages.map((item) => ({ role: item.role, content: item.content }));
       // Memórias explícitas recuperadas da conta autenticada; nunca misturar usuários.
-      const { data: savedMemories } = await supabase.from('assistant_memories').select('content,category').eq('user_id', session.user.id).order('updated_at', { ascending: false }).limit(20);
-      const memoryContext = (savedMemories ?? []).map((item) => '[' + item.category + '] ' + item.content).join('\n').slice(0, 6000);
-      const { data: bondProfile } = await supabase.from('ai_relationship_profiles').select('bond_level,mood,notes').eq('user_id', session.user.id).maybeSingle();
+      const [memoryResult, bondResult] = await Promise.all([
+        supabase.from('assistant_memories').select('content,category').eq('user_id', session.user.id).order('updated_at', { ascending: false }).limit(20),
+        supabase.from('ai_relationship_profiles').select('bond_level,mood,interaction_count,notes').eq('user_id', session.user.id).maybeSingle(),
+      ]);
+      const memoryContext = (memoryResult.data ?? []).map((item) => '[' + item.category + '] ' + item.content).join('\n').slice(0, 6000);
+      const bondProfile = bondResult.data;
       const relationshipContext = bondProfile ? 'vínculo ' + bondProfile.bond_level + '/100; humor ' + bondProfile.mood + '; notas: ' + bondProfile.notes : '';
       recordApiRequest(mode);
       const { data, error } = await supabase.functions.invoke('chat-ai', {
@@ -1127,8 +1121,8 @@ export default function App() {
         setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
         if (voiceEnabled) speakAssistantText(data.answer);
       }
-      const { data: currentBond } = await supabase.from('ai_relationship_profiles').select('bond_level,mood,interaction_count,notes').eq('user_id', session.user.id).maybeSingle();
-      await supabase.from('ai_relationship_profiles').upsert({ user_id: session.user.id, bond_level: currentBond?.bond_level ?? 0, mood: currentBond?.mood ?? 'neutro', interaction_count: (currentBond?.interaction_count ?? 0) + 1, notes: currentBond?.notes ?? '', updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      await supabase.from('conversations').update({ updated_at: new Date().toISOString(), ...(newTitle ? { title: newTitle } : {}) }).eq('id', conversationId).eq('user_id', session.user.id);
+      await supabase.from('ai_relationship_profiles').upsert({ user_id: session.user.id, bond_level: bondProfile?.bond_level ?? 0, mood: bondProfile?.mood ?? 'neutro', interaction_count: (bondProfile?.interaction_count ?? 0) + 1, notes: bondProfile?.notes ?? '', updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
       await loadConversations();
     } catch (error) {
       let message = error instanceof Error
@@ -1470,7 +1464,7 @@ export default function App() {
           </div>
         </header>
 
-        {view === 'lua-validator' ? <LuaValidator /> : view === 'tools' ? <ToolsHub /> : view === 'features' ? <WorkbenchFeatures userId={session.user.id} messages={messages} onSendToChat={(prompt, nextMode = 'auto') => { setView('chat'); setMode(nextMode); setDraft(prompt); setSidebarOpen(false); window.setTimeout(() => inputRef.current?.focus(), 50); }} /> : <>
+        {view === 'lua-validator' ? <Suspense fallback={<div className="chat-loading">Carregando validador…</div>}><LuaValidator /></Suspense> : view === 'tools' ? <Suspense fallback={<div className="chat-loading">Carregando ferramentas…</div>}><ToolsHub /></Suspense> : view === 'features' ? <Suspense fallback={<div className="chat-loading">Carregando recursos…</div>}><WorkbenchFeatures userId={session.user.id} messages={messages} onSendToChat={(prompt, nextMode = 'auto') => { setView('chat'); setMode(nextMode); setDraft(prompt); setSidebarOpen(false); window.setTimeout(() => inputRef.current?.focus(), 50); }} /></Suspense> : <>
         <div className="chat-scroll" ref={scrollRef} onScroll={(event) => {
           const el = event.currentTarget;
           setIsNearBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 140);
@@ -1512,7 +1506,7 @@ export default function App() {
                   </div>
                   <div className="message-body">
                     <div className="message-author">{message.role === 'assistant' ? 'Workbench' : 'Você'}<span>{formatDate(message.created_at)}</span></div>
-                    <MarkdownMessage content={message.content} mode={mode} onSaveCode={openSaveCode} onToast={showToast} />
+                    <Suspense fallback={<div className="markdown-content">Preparando mensagem…</div>}><MarkdownMessage content={message.content} mode={mode} onSaveCode={openSaveCode} onToast={showToast} /></Suspense>
                     {message.role === 'assistant' && <button className="message-speak-button" type="button" onClick={() => speakAssistantText(message.content)} title="Ouvir resposta"><Volume2 size={13} /> Ouvir</button>}
                   </div>
                 </article>
