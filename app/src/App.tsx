@@ -1176,35 +1176,47 @@ export default function App() {
           else if (typeof payload?.message === 'string') message = payload.message;
         } catch { /* mantém a mensagem original */ }
       }
-      const diagnostic = [
-        'ERRO DO AI WORKBENCH',
-        'Data: ' + new Date().toISOString(),
-        'Modo: ' + mode,
-        'Perfil de imagem: ' + imageProfile,
-        'Pedido enviado: ' + prompt,
-        'Detalhes: ' + message,
-      ].join('\\n');
-      let copied = false;
-      try {
-        await navigator.clipboard.writeText(diagnostic);
-        copied = true;
-      } catch {
+      const imageQuotaWarning = mode === 'image' && /IMAGE_CREDITS_EXHAUSTED|IMAGE_FREE_LIMIT_REACHED|IMAGE_FREE_UNAVAILABLE/.test(message);
+      if (imageQuotaWarning) {
+        const warningText = /IMAGE_CREDITS_EXHAUSTED/.test(message)
+          ? '⚠️ **Aviso:** os créditos disponíveis para geração de imagens acabaram. Nenhum serviço pago será acionado. A geração ficará pausada até a cota gratuita ou os créditos gratuitos voltarem.'
+          : /IMAGE_FREE_LIMIT_REACHED/.test(message)
+            ? '⚠️ **Aviso:** o limite gratuito de geração de imagens foi atingido. Aguarde a renovação da cota e tente novamente.'
+            : '⚠️ **Aviso:** o gerador gratuito de imagens está temporariamente indisponível. Nenhum serviço pago será acionado. Tente novamente mais tarde.';
+        const assistantMessage = await persistMessage(conversationId, 'assistant', warningText);
+        setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
+        showToast('Aviso: geração gratuita de imagens indisponível no momento.');
+      } else {
+        const diagnostic = [
+          'ERRO DO AI WORKBENCH',
+          'Data: ' + new Date().toISOString(),
+          'Modo: ' + mode,
+          'Perfil de imagem: ' + imageProfile,
+          'Pedido enviado: ' + prompt,
+          'Detalhes: ' + message,
+        ].join('\\n');
+        let copied = false;
         try {
-          const field = document.createElement('textarea');
-          field.value = diagnostic;
-          field.style.position = 'fixed';
-          field.style.opacity = '0';
-          document.body.appendChild(field);
-          field.select();
-          copied = document.execCommand('copy');
-          field.remove();
-        } catch { copied = false; }
+          await navigator.clipboard.writeText(diagnostic);
+          copied = true;
+        } catch {
+          try {
+            const field = document.createElement('textarea');
+            field.value = diagnostic;
+            field.style.position = 'fixed';
+            field.style.opacity = '0';
+            document.body.appendChild(field);
+            field.select();
+            copied = document.execCommand('copy');
+            field.remove();
+          } catch { copied = false; }
+        }
+        const userFacingError = /HTTP 402|Insufficient credits|paid balance is empty/i.test(message)
+          ? 'A geração de imagens está temporariamente indisponível: os provedores configurados estão sem créditos. O pedido foi preservado; tente novamente depois que o saldo for reabastecido.'
+          : message;
+        showToast(userFacingError + (copied ? ' Diagnóstico copiado.' : ''));
+        setDraft(prompt);
       }
-      const userFacingError = /HTTP 402|Insufficient credits|paid balance is empty/i.test(message)
-        ? 'A geração de imagens está temporariamente indisponível: os provedores configurados estão sem créditos. O pedido foi preservado; tente novamente depois que o saldo for reabastecido.'
-        : message;
-      showToast(userFacingError + (copied ? ' Diagnóstico copiado.' : ''));
-      setDraft(prompt);
     } finally {
       setSending(false);
       inputRef.current?.focus();
