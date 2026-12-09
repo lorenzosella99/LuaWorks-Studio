@@ -1172,7 +1172,9 @@ export default function App() {
       if (context instanceof Response) {
         try {
           const payload = await context.clone().json();
-          if (typeof payload?.error === 'string') message = payload.error;
+          if (typeof payload?.code === 'string' && payload.code.startsWith('IMAGE_')) {
+            message = payload.code + ': ' + (typeof payload.error === 'string' ? payload.error : 'Geração gratuita indisponível.');
+          } else if (typeof payload?.error === 'string') message = payload.error;
           else if (typeof payload?.message === 'string') message = payload.message;
         } catch { /* mantém a mensagem original */ }
       }
