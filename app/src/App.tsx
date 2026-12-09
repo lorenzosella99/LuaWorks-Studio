@@ -613,7 +613,7 @@ export default function App() {
   }, [session?.user, loadConversations]);
 
   const loadMessages = useCallback(async (conversationId: string) => {
-    if (!supabase) return;
+    if (!supabase || !session?.user) return;
     setLoadingMessages(true);
     const { data, error } = await supabase
       .from('messages')
