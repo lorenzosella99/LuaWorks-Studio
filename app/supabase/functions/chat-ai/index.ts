@@ -8,10 +8,16 @@ const STORM_MODEL = "qwen/qwen3.8-27b";
 const CODE_MODEL = "openai/gpt-oss-120b";
 const PERSONA_MODEL = "openrouter/free";
 const IMAGE_MODELS = {
-  precision: "google/gemini-3-pro-image",
+  precision: "openai/gpt-image-2.6-sunburst",
   creative: "x-ai/grok-imagine-image-2.0",
-  realism: "bytedance/seedream-5.0-pro",
+  realism: "google/gemini-nano-banana-2.1",
 } as const;
+type ImageProfile = keyof typeof IMAGE_MODELS;
+const IMAGE_FALLBACK_MODELS: Record<ImageProfile, string> = {
+  precision: "google/gemini-nano-banana-2.1",
+  creative: "bytedance-seed/seedream-5-5",
+  realism: "bytedance-seed/seedream-5-5",
+};
 const IMAGE_PROMPT_MODEL = STORM_MODEL;
 type ImageProfile = keyof typeof IMAGE_MODELS;
 const GLOBAL_PERSONA = "PERSONALIDADE FIXA DO AI WORKBENCH: fale em português quando o usuário falar português; seja descontraído, próximo, simpático, expressivo e natural, com humor leve quando combinar. Demonstre entusiasmo sem exagerar. CONTROLE O TAMANHO DA RESPOSTA: acompanhe a quantidade de detalhes e a complexidade do pedido do usuário; perguntas curtas recebem respostas curtas, pedidos simples recebem poucas frases, e tarefas complexas recebem explicações completas na medida necessária. Não faça introduções longas, não repita o pedido e não encha a resposta com bordões, elogios ou comentários só para demonstrar personalidade. Deixe a personalidade aparecer no jeito de falar, não no volume de texto. Em código, priorize o código completo e acrescente apenas a explicação útil; em imagens, use uma legenda curta e natural. Mantenha essa mesma personalidade em TODAS as tarefas e modos: conversa, programação, microcontroladores Stormworks, análise e geração de imagens. Nunca deixe a personalidade atrapalhar a precisão técnica, a segurança, a completude do código ou a clareza. Se o usuário definir um estilo ou personagem específico na conversa, respeite-o sem perder a honestidade; mesmo nesse caso, ajuste a extensão da resposta ao tamanho e à complexidade do pedido.";
@@ -303,7 +309,7 @@ async function image(messages: Array<{role:"user"|"assistant";content:string}>, 
       const interpreted = await openAI(GROQ, promptKey, IMAGE_PROMPT_MODEL, [
         {
           role: "system",
-          content: "Você é um diretor de arte e tradutor de instruções visuais. " + profileInstruction + " Preserve os detalhes essenciais do pedido, descreva sujeitos e quantidades, aparência, ações, relações espaciais, ambiente, câmera, composição, iluminação e estilo. Para posições, seja explícito: acima, abaixo, dentro, fora, à esquerda e à direita. Não transforme pedidos simples em cenas genéricas. Se houver texto, preserve a grafia literal. Organize em: SUBJECTS AND COUNT; APPEARANCE; ACTIONS AND SPATIAL RELATIONSHIPS; ENVIRONMENT; CAMERA AND COMPOSITION; LIGHTING AND STYLE; MUST INCLUDE; MUST NOT INCLUDE. Retorne somente o prompt final."
+          content: "Você é um tradutor técnico de prompts visuais. " + profileInstruction + " REGRA ABSOLUTA: não invente, substitua, omita ou aumente a quantidade de sujeitos e objetos. Não acrescente pessoas, animais, veículos, acessórios, textos, logotipos, cenários ou ações que não estejam no pedido. Preserve nomes, números, cores, formas, materiais, orientação e relações espaciais. Se um detalhe não foi informado, não o adivinhe. A descrição refinada serve apenas para tornar o pedido mais claro; nunca muda o conteúdo. Para realismo, especifique fotografia física plausível, anatomia correta, perspectiva coerente, materiais naturais, luz e sombras consistentes, sem aparência de ilustração ou CGI. Organize em: SUBJECTS AND COUNT; EXACT APPEARANCE; ACTIONS; SPATIAL RELATIONSHIPS; ENVIRONMENT (only if requested); CAMERA; LIGHTING; MUST INCLUDE; MUST NOT INCLUDE. Retorne somente o prompt final."
         },
         { role: "user", content: visualBrief }
       ], 0.25, {}, 900);
@@ -317,9 +323,11 @@ async function image(messages: Array<{role:"user"|"assistant";content:string}>, 
   }
 
   // No modo precisão, mantém o pedido original como fonte de verdade, sem depender só da reescrita da IA.
-  const finalImagePrompt = profile === "precision"
-    ? "PEDIDO ORIGINAL — FONTE DE VERDADE. Preserve todos os detalhes explícitos: objetos, quantidades, cores, posições, orientação, escala, materiais, ações e relações espaciais. Não simplifique, substitua, omita nem invente elementos. Se a descrição refinada divergir, siga o pedido original.\n\nPEDIDO ORIGINAL (preservar literalmente):\n" + latest + "\n\nDESCRIÇÃO VISUAL ESTRUTURADA (somente para esclarecer):\n" + refinedPrompt + "\n\nCHECAGEM FINAL: confira cada objeto, número, cor, posição e ação do pedido original."
-    : "PEDIDO ORIGINAL:\n" + latest + "\n\nPROMPT VISUAL REFINADO:\n" + refinedPrompt;
+  const finalImagePrompt = profile === "realism"
+    ? "FOTOGRAFIA FOTORREALISTA — NÃO É ILUSTRAÇÃO. Crie uma única imagem coerente que pareça uma fotografia capturada no mundo físico por uma câmera real. O PEDIDO ORIGINAL É A FONTE DE VERDADE: mantenha exatamente os sujeitos, objetos, quantidades, formas, cores, materiais, posições, orientações e ações solicitados. Não acrescente elementos, não invente detalhes narrativos e não altere a identidade ou o design dos objetos. Use anatomia, escala, geometria, perspectiva, iluminação, reflexos, sombras e materiais fisicamente plausíveis; texturas naturais com pequenas imperfeições; exposição e balanço de branco realistas; lente e profundidade de campo ópticas. Evite pele plástica, superfícies artificiais, simetria excessiva, aparência de videogame, render 3D, pintura, arte conceitual, deformações e objetos fundidos. Não force desfoque se prejudicar os detalhes.\n\nPEDIDO ORIGINAL (seguir exatamente):\n" + latest + "\n\nDESCRIÇÃO REFINADA (apenas esclarece, não adiciona conteúdo):\n" + refinedPrompt + "\n\nVERIFICAÇÃO: confira quantidade, identidade, forma, cor, posição e ação de cada elemento antes de gerar."
+    : profile === "precision"
+      ? "PEDIDO ORIGINAL — FONTE DE VERDADE. Preserve todos os detalhes explícitos: objetos, quantidades, cores, posições, orientação, escala, materiais, ações e relações espaciais. Não simplifique, substitua, omita nem invente elementos. Se a descrição refinada divergir, siga o pedido original.\n\nPEDIDO ORIGINAL (preservar literalmente):\n" + latest + "\n\nDESCRIÇÃO VISUAL ESTRUTURADA (somente para esclarecer):\n" + refinedPrompt + "\n\nCHECAGEM FINAL: confira cada objeto, número, cor, posição e ação do pedido original."
+      : "PEDIDO ORIGINAL:\n" + latest + "\n\nPROMPT VISUAL REFINADO:\n" + refinedPrompt;
 
   // Modelo 2: gera com o pedido original e a interpretação estruturada.
   const generateWith = async (model: string) => {
@@ -344,9 +352,18 @@ async function image(messages: Array<{role:"user"|"assistant";content:string}>, 
   try {
     url = await generateWith(imageModel);
   } catch (primaryError) {
-    const openRouterKey = Deno.env.get("OPENROUTER_IMAGE_API_KEY");
-    if (openRouterKey) {
+    const fallbackModel = IMAGE_FALLBACK_MODELS[profile];
+    try {
+      url = await generateWith(fallbackModel);
+      usedModel = fallbackModel;
+      usedFallback = true;
+    } catch (secondaryError) {
+      const openRouterKey = Deno.env.get("OPENROUTER_IMAGE_API_KEY");
+      if (!openRouterKey) {
+        throw new Error("O modelo principal falhou (" + errText(primaryError) + ") e o modelo reserva " + fallbackModel + " também falhou (" + errText(secondaryError) + ").");
+      }
       try {
+        const openRouterModel = profile === "realism" ? "google/gemini-3.1-flash-image" : "openai/gpt-image-2.6-sunburst";
         const response = await fetch("https://openrouter.ai/api/v1/images", {
           method: "POST",
           headers: {
@@ -356,7 +373,7 @@ async function image(messages: Array<{role:"user"|"assistant";content:string}>, 
             "X-Title": "AI Workbench",
           },
           body: JSON.stringify({
-            model: "recraft/recraft-v4.1-flash-v2:free",
+            model: openRouterModel,
             prompt: finalImagePrompt.slice(0, 7000),
             aspect_ratio: "1:1",
           }),
@@ -374,18 +391,12 @@ async function image(messages: Array<{role:"user"|"assistant";content:string}>, 
         } else {
           throw new Error("OpenRouter não retornou uma imagem em formato reconhecido.");
         }
-        usedModel = "recraft/recraft-v4.1-flash-v2:free";
+        usedModel = openRouterModel;
         provider = "openrouter";
         usedFallback = true;
       } catch (fallbackError) {
-        throw new Error("O gerador principal falhou (" + errText(primaryError) + ") e o reserva OpenRouter também falhou (" + errText(fallbackError) + ").");
+        throw new Error("Os modelos principais falharam (" + errText(primaryError) + "; " + errText(secondaryError) + ") e o reserva OpenRouter também falhou (" + errText(fallbackError) + ").");
       }
-    } else {
-      const status = primaryError && typeof primaryError === "object" && "status" in primaryError ? Number((primaryError as {status: unknown}).status) : 0;
-      if (status !== 402 || imageModel === "black-forest-labs/flux.1-schnell") throw primaryError;
-      usedModel = "black-forest-labs/flux.1-schnell";
-      usedFallback = true;
-      url = await generateWith(usedModel);
     }
   }
   // O gerador cria a imagem; em seguida, a IA de personalidade lê o pedido
