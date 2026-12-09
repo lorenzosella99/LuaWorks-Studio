@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - '!app/dist/**'
+      - '!app/android/**'
       - '.github/workflows/publish-site.yml'
   workflow_dispatch:
 
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -32,11 +35,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
 
       - name: Build website
         working-directory: app
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
         env:
           VITE_SUPABASE_URL: https://zmwgrlvgzcxmepfnltal.supabase.co
