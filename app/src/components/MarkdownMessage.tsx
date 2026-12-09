@@ -1,7 +1,24 @@
 import { Children, isValidElement, type ReactElement, type ReactNode, useMemo, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import hljs from 'highlight.js/lib/common';
+import hljs from 'highlight.js/lib/core';
+import javascript from 'highlight.js/lib/languages/javascript';
+import typescript from 'highlight.js/lib/languages/typescript';
+import python from 'highlight.js/lib/languages/python';
+import json from 'highlight.js/lib/languages/json';
+import bash from 'highlight.js/lib/languages/bash';
+import lua from 'highlight.js/lib/languages/lua';
+import sql from 'highlight.js/lib/languages/sql';
+import xml from 'highlight.js/lib/languages/xml';
+import css from 'highlight.js/lib/languages/css';
+import markdown from 'highlight.js/lib/languages/markdown';
+import yaml from 'highlight.js/lib/languages/yaml';
+
+[
+  ['javascript', javascript], ['typescript', typescript], ['python', python],
+  ['json', json], ['bash', bash], ['lua', lua], ['sql', sql], ['xml', xml],
+  ['css', css], ['markdown', markdown], ['yaml', yaml],
+].forEach(([name, language]) => hljs.registerLanguage(name as string, language as any));
 import { Check, Copy, Github } from 'lucide-react';
 import type { ChatMode } from '../types';
 
