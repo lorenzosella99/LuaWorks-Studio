@@ -1185,8 +1185,10 @@ export default function App() {
           : /IMAGE_FREE_LIMIT_REACHED/.test(message)
             ? '⚠️ **Aviso:** o limite gratuito de geração de imagens foi atingido. Aguarde a renovação da cota e tente novamente.'
             : '⚠️ **Aviso:** o gerador gratuito de imagens está temporariamente indisponível. Nenhum serviço pago será acionado. Tente novamente mais tarde.';
-        const assistantMessage = await persistMessage(conversationId, 'assistant', warningText);
-        setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
+        if (conversationId) {
+          const assistantMessage = await persistMessage(conversationId, 'assistant', warningText);
+          setMessages((items) => items.some((item) => item.id === assistantMessage.id) ? items : [...items, assistantMessage]);
+        }
         showToast('Aviso: geração gratuita de imagens indisponível no momento.');
       } else {
         const diagnostic = [
